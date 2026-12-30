@@ -82,10 +82,13 @@ function recurrents() {
   });
   return { vivants: vivants.sort((a, b) => a.q < b.q ? -1 : 1), finis };
 }
+// Budget de la semaine = (revenu − charges fixes − épargne visée) ramené à la semaine. Seul le salaire compte comme revenu.
+const EPARGNE0 = 100, epargne = () => typeof REG.epargne === 'number' ? REG.epargne : EPARGNE0;
 function semaineAuto() {
   const sal = OPS.filter((o) => o.s === 'Salaire').sort((a, b) => a.op < b.op ? 1 : -1).slice(0, 3).map((o) => o.v).sort((a, b) => a - b);
-  if (!sal.length) return null; const s = sal[Math.floor(sal.length / 2) - (sal.length % 2 ? 0 : 1)] ?? sal[0], f = somme(recurrents().vivants, (r) => r.v);
-  return { s, f, w: Math.max(0, (s - f) * 12 / 52) };
+  const s = REG.revenu || sal[Math.floor((sal.length - 1) / 2)]; if (!s) return null;
+  const f = somme(recurrents().vivants, (r) => r.v), e = epargne();
+  return { s, f, e, w: Math.max(0, (s - f - e) * 12 / 52) };
 }
 // Une saisie est « confirmée » dès que l'import contient le même montant, de la veille à 7 jours après.
 function attente() {
@@ -136,11 +139,11 @@ const titreH = (t, retour) => `<div class="tt">${LOGO}${retour ? `<button class=
 const tete = (t, retour) => `<div class="top">${titreH(t, retour)}<button class="maj" data-act="maj" aria-label="Banque lue jusqu’au ${jm(derniere())}. Actualiser">${partiel ? 'Partiel, ' : ''}au ${jm(derniere())} <svg style="flex:none" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3" fill="none" stroke="#5F5C55" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
 const V = {
   accueil() {
-    const l = lundi(auj()), A = semaineAuto(), w = REG.semaine || (A && A.w), dep = depenseSemaine(l), m = moisCourant();
+    const l = lundi(auj()), A = semaineAuto(), w = A && A.w, dep = depenseSemaine(l), m = moisCourant();
     const rec = recurrents().vivants.filter((r) => r.q >= auj()), mr = OPS.some((o) => o.mois === m && o.c === 'Revenus') ? m : derniere().slice(0, 7), rev = somme(OPS.filter((o) => o.mois === mr && o.c === 'Revenus'), (o) => o.v), reste = rev - depenseMois(mr);
     const C = Object.entries(caps()).map(([c, x]) => ({ c, x, v: Math.max(0, depenseMois(m, c)) })).sort((a, b) => b.v / b.x - a.v / a.x).slice(0, 3);
     const classer = OPS.filter((o) => o.c === TODO).length;
-    return tete('<span class="tel">Magot</span><span class="ord">Accueil</span>') + '<div class="cols"><div class="col">' + (w ? `<section class="card jaune"><p style="font-weight:500">${dep > w ? 'Budget dépassé d’environ' : 'Tu peux encore dépenser environ'}</p><p class="big" data-n="${Math.round(Math.abs(w - dep))}">${eur(Math.abs(w - dep))}</p><p style="font-weight:500;margin-bottom:16px">${dep > w ? 'cette semaine' : 'jusqu’à dimanche'}</p>${barre(dep / w * 100)}<div class="row s" style="margin-top:10px"><span>${eur(dep)} sur ${eur(w)}</span><span>Moyenne : ${eur(moyenneSemaines(l))}</span></div></section>` : '')
+    return tete('<span class="tel">Magot</span><span class="ord">Accueil</span>') + '<div class="cols"><div class="col">' + (w ? `<section class="card jaune"><p style="font-weight:500">${dep > w ? 'Budget dépassé d’environ' : 'Tu peux encore dépenser environ'}</p><p class="big" data-n="${Math.round(Math.abs(w - dep))}">${eur(Math.abs(w - dep))}</p><p style="font-weight:500;margin-bottom:16px">${dep > w ? 'cette semaine' : 'jusqu’à dimanche'}${A.e ? `, après ${eur(A.e)} d’épargne par mois` : ''}</p>${barre(dep / w * 100)}<div class="row s" style="margin-top:10px"><span>${eur(dep)} sur ${eur(w)}</span><span>Moyenne : ${eur(moyenneSemaines(l))}</span></div></section>` : '')
       + `<div class="deux"><section class="card"><h2>Reste ${MOIS[+mr.slice(5) - 1]}</h2><p class="mid">${eur(reste)}</p><p class="xs">${eur(rev)} reçus</p></section><button class="card" data-go="avenir"><h2>À venir</h2><p class="mid">${eur(somme(rec, (r) => r.v))}</p><p class="xs">${rec.length} prélèvement${rec.length > 1 ? 's' : ''}</p></button></div>`
       + `<button class="card ord-x" data-go="plafonds"><span class="row" style="align-items:center"><h2>Mes plafonds, ${MOIS[+m.slice(5) - 1]}</h2>${FL(DRO)}</span>${C.map((c) => `<span class="${c.v >= .8 * c.x ? 'hot' : ''}" style="display:block;margin-top:12px"><span class="row s" style="margin-bottom:6px"><span class="b">${esc(c.c)}</span><span class="${c.v >= .8 * c.x ? 'r b' : ''}">${Math.abs(c.v - c.x) < .5 ? 'atteint' : c.v > c.x ? 'dépassé de ' + eur(c.v - c.x) : 'reste ' + eur(c.x - c.v)}</span></span>${barre(c.v / c.x * 100)}</span>`).join('')}</button>`
       + (classer ? `<button class="card rose" data-act="classer"><span class="row" style="align-items:center"><span class="b">${classer} opération${classer > 1 ? 's' : ''} à classer</span>${FL(DRO, '#A8320F')}</span></button>` : '')
@@ -150,7 +153,7 @@ const V = {
     const m = moisCourant(), A = semaineAuto();
     return tete('Plafonds', 1) + '<div class="grille">' + Object.entries(caps()).map(([c, x]) => { const v = Math.max(0, depenseMois(m, c)), h = v >= .8 * x; return `<button class="card ${h ? 'rose hot' : ''}" data-cap="${esc(c)}"><span class="row"><span class="b">${esc(c)}</span><span class="s">${eur(v)} sur ${eur(x)}</span></span><span class="grand" style="display:block;font-size:32px;margin:4px 0 10px">${v > x ? 'Dépassé de ' + eur(v - x) : 'Encore ' + eur(x - v)}</span>${barre(v / x * 100, 1)}</button>`; }).join('') + '</div>'
       + `<p class="s m" style="padding:0 4px">Le trait marque 80 % : l’alerte s’affiche à partir de là. Touche un plafond pour le modifier.</p><button class="btn court" data-cap="">Ajouter un plafond</button>`
-      + `<button class="card moitie" data-act="semaine"><h2>Budget par semaine</h2><p class="mid">${REG.semaine ? eur(REG.semaine) : A ? eur(A.w) : 'À définir'}</p><p class="s m">${REG.semaine ? 'Montant choisi par toi.' : A ? `Calculé : ${eur(A.s)} de salaire moins ${eur(A.f)} de charges fixes, réparti sur l’année.` : 'Aucun salaire trouvé dans tes opérations.'} Touche pour modifier.</p></button>`;
+      + `<button class="card moitie" data-act="semaine"><h2>Budget et épargne</h2><p class="mid">${A ? eur(A.w) + ' par semaine' : 'À définir'}</p><p class="s m">${A ? `${eur(A.s)} de revenu, moins ${eur(A.f)} de charges fixes et ${eur(A.e)} d’épargne par mois.` : 'Aucun salaire trouvé dans tes opérations.'} Touche pour modifier.</p></button>`;
   },
   avenir() {
     const { vivants, finis } = recurrents(), R = vivants.filter((r) => r.q >= auj()), P = vivants.filter((r) => r.q < auj());
@@ -311,13 +314,14 @@ function feuillePlafond(c) {
 }
 function feuilleSemaine() {
   if (!DB) return toast('L’enregistrement n’est pas disponible ici.');
-  ouvre(enTete('Budget par semaine', 'Pour tout ce qui n’est pas une charge fixe') + `<label class="champ">Montant en euros<input id="f-x" inputmode="decimal" autocomplete="off" value="${REG.semaine || ''}" placeholder="${semaineAuto() ? Math.round(semaineAuto().w) : ''}"></label><button class="btn" id="ok">Enregistrer</button><button type="button" class="btn alt" id="sup">Revenir au calcul automatique</button>`,
-    () => { const x = nb($('f-x').value); if (!(x > 0)) return toast('Indique un montant.'); regle({ semaine: x }, 'Budget enregistré.'); });
-  $('sup').onclick = () => regle({ semaine: null }, 'Calcul automatique rétabli.');
+  const A = semaineAuto();
+  ouvre(enTete('Budget et épargne', 'Les autres recettes ne sont pas comptées') + `<label class="champ">Revenu par mois<input id="f-r" inputmode="decimal" autocomplete="off" value="${A ? Math.round(A.s) : ''}"></label><label class="champ">Épargne visée par mois<input id="f-e" inputmode="decimal" autocomplete="off" value="${epargne()}"></label><button class="btn" id="ok">Enregistrer</button><button type="button" class="btn alt" id="sup">Reprendre mon salaire automatiquement</button>`,
+    () => { const x = nb($('f-r').value), e = nb($('f-e').value || '0'); if (!(x > 0)) return toast('Indique ton revenu.'); if (!(e >= 0)) return toast('Indique un montant d’épargne, ou 0.'); regle({ revenu: x, epargne: e }, 'Budget enregistré.'); });
+  $('sup').onclick = () => regle({ revenu: null }, 'Revenu repris de tes salaires.');
 }
 const coll = () => DB.collection('data/users/' + UID);
 const sauve = async (f, t) => { const b = $('ok'); if (b) b.disabled = true; try { await f(); ferme(); toast(t); } catch { if (b) b.disabled = false; toast('Enregistrement impossible. Réessaie dans un instant.'); } };
-const regle = (x, t) => sauve(() => DB.doc('data/users/' + UID + '/reglages').set({ caps: caps(), semaine: REG.semaine || null, ...x, type: 'reglages' }), t);
+const regle = (x, t) => sauve(() => DB.doc('data/users/' + UID + '/reglages').set({ caps: caps(), revenu: REG.revenu || null, epargne: epargne(), ...x, type: 'reglages' }), t);
 
 const glisse = (q) => anime(document.querySelector(q), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280 });
 
