@@ -40,5 +40,5 @@
   };
   window.MAGOT_LOCAL = true;
   window.claude = { use: async (n) => { await pret; return { mcp: outils, user: { id: async () => 'moi' }, db: { doc: (p) => doc(p.split('/').pop()), collection: () => ({ doc: (id) => doc(id || 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), onSnapshot: (f) => { ecoute = f; prevenir(); } }) } }[n] || null; } };
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
